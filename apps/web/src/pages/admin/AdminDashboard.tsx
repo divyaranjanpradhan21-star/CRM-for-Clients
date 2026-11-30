@@ -21,6 +21,7 @@ import { OrdersLivePOSView } from './OrdersLivePOSView';
 import { MenuPerformanceView } from './MenuPerformanceView';
 import { StaffRosterView } from './StaffRosterView';
 import { MarketingCampaignsView } from './MarketingCampaignsView';
+import { CouponsDiscountView } from './CouponsDiscountView';
 import { ComplaintsFeedbackView } from './ComplaintsFeedbackView';
 import {
   LayoutDashboard,
@@ -52,6 +53,7 @@ import {
   RefreshCw,
   Award,
   Megaphone,
+  Tag,
   MessageSquareWarning,
   UserCheck,
   UserPlus,
@@ -119,7 +121,7 @@ export const AdminDashboard: React.FC = () => {
 
   // Navigation tab
   const [activeTab, setActiveTab] = useState<
-    'overview' | 'branches' | 'employees' | 'roles' | 'settings' | 'customers' | 'loyalty' | 'memberships' | 'segments' | 'leads' | 'orders' | 'reservations' | 'tables' | 'menu' | 'billing' | 'staff' | 'campaigns' | 'feedback'
+    'overview' | 'branches' | 'employees' | 'roles' | 'settings' | 'customers' | 'loyalty' | 'memberships' | 'coupons' | 'segments' | 'leads' | 'orders' | 'reservations' | 'tables' | 'menu' | 'billing' | 'staff' | 'campaigns' | 'feedback'
   >(
     location.pathname.includes('branches')
       ? 'branches'
@@ -497,6 +499,7 @@ export const AdminDashboard: React.FC = () => {
                   { id: 'menu', label: 'Menu Management', icon: UtensilsCrossed, badge: 'Catalog' },
                   { id: 'staff', label: 'Staff Roster & Score', icon: Award },
                   { id: 'campaigns', label: 'Marketing Campaigns', icon: Megaphone, badge: `${m.activeCampaignsCount} live` },
+                  { id: 'coupons', label: 'Coupons & Discounts', icon: Tag, badge: 'Promos' },
                   { id: 'feedback', label: 'Complaints & Feedback', icon: MessageSquareWarning, badge: m.pendingComplaints > 0 ? `${m.pendingComplaints} open` : undefined },
                 ].map((item) => {
                   const Icon = item.icon;
@@ -609,7 +612,9 @@ export const AdminDashboard: React.FC = () => {
             ) : activeTab === 'staff' ? (
               <StaffRosterView orgId={orgId} />
             ) : activeTab === 'campaigns' ? (
-              <MarketingCampaignsView orgId={orgId} />
+              <MarketingCampaignsView orgId={orgId} userRole={currentUser?.role} />
+            ) : activeTab === 'coupons' ? (
+              <CouponsDiscountView orgId={orgId} userRole={currentUser?.role} />
             ) : activeTab === 'feedback' ? (
               <ComplaintsFeedbackView orgId={orgId} />
             ) : (

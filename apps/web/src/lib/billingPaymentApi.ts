@@ -2,6 +2,8 @@ import { supabase } from './supabase';
 import { OrderRecord, loadOrders, updateOrderStatus } from './orderManagementApi';
 import { awardLoyaltyPointsForPurchase, reverseLoyaltyPointsForRefund } from './loyaltyRewardsApi';
 import { getActiveMembershipForCustomer } from './membershipManagementApi';
+import { recordCouponRedemption } from './couponsDiscountApi';
+import { attributeCampaignRevenue } from './marketingCampaignsApi';
 
 // ─── TYPES ───────────────────────────────────────────────────────────────────
 
@@ -637,6 +639,34 @@ export function recordPayment(
         membershipMultiplierBonus: activeMember ? activeMember.loyaltyMultiplier : 1.0,
         performer
       });
+    } catch {}
+  }
+
+  // FR-COU-013 & FR-MKT-012, FR-MKT-013: Record coupon redemption and attribute campaign revenue
+  if (isFullySettled && inv.discountReason && inv.discountAmount > 0) {
+    try {
+      const couponMatch = inv.discountReason.match(/Coupon:\s*([A-Za-z0-9_-]+)/i);
+      if (couponMatch && couponMatch[1]) {
+        const cCode = couponMatch[1].trim();
+        const redRecord = recordCouponRedemption({
+          couponCode: cCode,
+          orderId: inv.orderId,
+          orderNumber: inv.orderNumber,
+          invoiceId: inv.id,
+          invoiceNumber: inv.invoiceNumber,
+          customerId: inv.customerId || `CUST-${inv.customerPhone?.replace(/\D/g, '').slice(-5)}`,
+          customerName: inv.customerName,
+          customerPhone: inv.customerPhone,
+          orderSubtotal: inv.subtotal,
+          discountAmount: inv.discountAmount,
+          finalOrderTotal: inv.totalAmount,
+          branchName: inv.branchName,
+          performer
+        });
+        if (redRecord.campaignId) {
+          attributeCampaignRevenue(redRecord.campaignId, inv.totalAmount, inv.discountAmount);
+        }
+      }
     } catch {}
   }
 

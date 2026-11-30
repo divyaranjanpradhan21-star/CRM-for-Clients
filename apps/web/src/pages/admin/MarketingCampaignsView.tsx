@@ -1,493 +1,1295 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
-  Megaphone, Search, Download, TrendingUp, TrendingDown, Eye,
-  Plus, Edit2, Pause, Play, XCircle, CheckCircle2, Users,
-  DollarSign, BarChart2, Mail, MessageSquare, Smartphone, Star,
-  Calendar, ArrowUpRight, Filter, Clock
+  Megaphone, Search, Filter, Plus, Download, RefreshCw, AlertTriangle,
+  CheckCircle2, Clock, ShieldCheck, ChevronRight, History, Sparkles,
+  DollarSign, Users, Gift, TrendingUp, Settings, ArrowUpRight,
+  X, Check, Lock, Percent, Calendar, Store, HelpCircle, Eye,
+  BarChart2, Award, Zap, FileSpreadsheet, Mail, MessageSquare,
+  Smartphone, Share2, Play, Pause, XCircle, Send, CheckCircle,
+  Copy, ExternalLink, Radio
 } from 'lucide-react';
+import {
+  MarketingCampaign, CampaignDispatchLog, CampaignAuditLog,
+  CampaignMetricsSummary, CampaignChannel, CampaignStatus, CampaignType,
+  loadCampaigns, saveCampaigns, loadDispatchLogs, loadCampaignAuditLogs,
+  createCampaign, updateCampaign, setCampaignStatus, deleteCampaign,
+  dispatchCampaign, getCampaignMetricsSummary, exportCampaignsCSV,
+  renderCampaignMessage, filterCustomersByConsent
+} from '../../lib/marketingCampaignsApi';
+import { loadCoupons, CouponRule } from '../../lib/couponsDiscountApi';
+import { loadCustomersFromStorage } from '../../lib/customerManagementApi';
 
-// ─── Types ───────────────────────────────────────────────────────────────────
-type CampaignChannel = 'Email' | 'SMS' | 'WhatsApp' | 'Push Notification' | 'Social Media' | 'All Channels';
-type CampaignStatus = 'Active' | 'Scheduled' | 'Paused' | 'Completed' | 'Draft';
-type CampaignType = 'Promotional' | 'Loyalty' | 'Seasonal' | 'Win-Back' | 'Birthday' | 'Announcement';
-
-interface Campaign {
-  id: string;
-  title: string;
-  description: string;
-  channel: CampaignChannel;
-  type: CampaignType;
-  status: CampaignStatus;
-  targetSegment: string;
-  startDate: string;
-  endDate: string;
-  budget: number;
-  spent: number;
-  reach: number;
-  opens: number;
-  clicks: number;
-  conversions: number;
-  revenue: number;
-  roiMultiplier: number;
-  createdBy: string;
-  createdAt: string;
+interface MarketingCampaignsViewProps {
+  orgId?: string;
+  userRole?: string;
 }
 
-// ─── Seed Data ────────────────────────────────────────────────────────────────
-const SEED_CAMPAIGNS: Campaign[] = [
-  { id: 'c1', title: 'Weekend Feast Bonanza', description: 'Get 20% off on all orders above ₹500 this weekend. Valid Sat-Sun only.', channel: 'All Channels', type: 'Promotional', status: 'Active', targetSegment: 'All Customers', startDate: '2024-11-23', endDate: '2024-11-24', budget: 15000, spent: 10200, reach: 12450, opens: 5890, clicks: 1430, conversions: 285, revenue: 142500, roiMultiplier: 9.5, createdBy: 'Admin', createdAt: '2024-11-20T10:00:00Z' },
-  { id: 'c2', title: 'Birthday Treat Offer', description: 'Special birthday meal combo with complimentary dessert for loyalty members.', channel: 'Email', type: 'Birthday', status: 'Active', targetSegment: 'Birthday This Month', startDate: '2024-11-01', endDate: '2024-11-30', budget: 5000, spent: 3200, reach: 342, opens: 298, clicks: 189, conversions: 76, revenue: 38000, roiMultiplier: 7.6, createdBy: 'Admin', createdAt: '2024-10-28T09:00:00Z' },
-  { id: 'c3', title: 'Diwali Celebration Menu', description: 'Exclusive festive thali with traditional sweets — limited seats!', channel: 'WhatsApp', type: 'Seasonal', status: 'Completed', targetSegment: 'Premium Tier', startDate: '2024-10-28', endDate: '2024-11-05', budget: 20000, spent: 19800, reach: 8900, opens: 7200, clicks: 2340, conversions: 580, revenue: 290000, roiMultiplier: 14.6, createdBy: 'Manager', createdAt: '2024-10-15T11:00:00Z' },
-  { id: 'c4', title: 'Win-Back Inactive Diners', description: 'Miss us? Come back and get 15% off your next visit with code MISSED15.', channel: 'SMS', type: 'Win-Back', status: 'Active', targetSegment: 'Inactive >60 Days', startDate: '2024-11-18', endDate: '2024-11-30', budget: 8000, spent: 5100, reach: 2340, opens: 1890, clicks: 420, conversions: 98, revenue: 49000, roiMultiplier: 6.1, createdBy: 'Admin', createdAt: '2024-11-15T14:00:00Z' },
-  { id: 'c5', title: 'Loyalty Double Points Week', description: 'Earn 2x loyalty points on all dine-in orders this week only!', channel: 'Push Notification', type: 'Loyalty', status: 'Scheduled', targetSegment: 'Loyalty Members', startDate: '2024-12-02', endDate: '2024-12-08', budget: 3000, spent: 0, reach: 0, opens: 0, clicks: 0, conversions: 0, revenue: 0, roiMultiplier: 0, createdBy: 'Admin', createdAt: '2024-11-22T16:00:00Z' },
-  { id: 'c6', title: 'New Menu Launch Alert', description: 'Discover 12 new dishes from our updated winter menu — book your table now!', channel: 'Social Media', type: 'Announcement', status: 'Active', targetSegment: 'All Customers', startDate: '2024-11-20', endDate: '2024-12-15', budget: 12000, spent: 7800, reach: 25600, opens: 12400, clicks: 3200, conversions: 420, revenue: 210000, roiMultiplier: 17.5, createdBy: 'Manager', createdAt: '2024-11-18T10:00:00Z' },
-  { id: 'c7', title: 'Happy Hours Promo', description: '50% off on beverages between 3–6 PM on weekdays. Limited daily.', channel: 'Email', type: 'Promotional', status: 'Draft', targetSegment: 'Office Area Customers', startDate: '2024-12-05', endDate: '2024-12-20', budget: 6000, spent: 0, reach: 0, opens: 0, clicks: 0, conversions: 0, revenue: 0, roiMultiplier: 0, createdBy: 'Admin', createdAt: '2024-11-24T09:00:00Z' },
-  { id: 'c8', title: 'VIP Pre-launch Dinner', description: 'Exclusive invitation for top 50 loyalty members — private dining event.', channel: 'WhatsApp', type: 'Loyalty', status: 'Paused', targetSegment: 'VIP Tier', startDate: '2024-11-25', endDate: '2024-11-25', budget: 10000, spent: 2500, reach: 50, opens: 48, clicks: 42, conversions: 32, revenue: 48000, roiMultiplier: 4.8, createdBy: 'Admin', createdAt: '2024-11-21T12:00:00Z' },
-];
-
-const STORAGE_KEY = 'crm_campaigns_v1';
-function loadCampaigns(): Campaign[] {
-  try { const r = localStorage.getItem(STORAGE_KEY); if (r) return JSON.parse(r); } catch {}
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(SEED_CAMPAIGNS));
-  return SEED_CAMPAIGNS;
-}
-function saveCampaigns(campaigns: Campaign[]) { localStorage.setItem(STORAGE_KEY, JSON.stringify(campaigns)); }
-
-const STATUS_CONFIG: Record<CampaignStatus, { color: string; bg: string }> = {
-  'Active':    { color: 'text-emerald-800', bg: 'bg-emerald-100' },
-  'Scheduled': { color: 'text-blue-800',    bg: 'bg-blue-100' },
-  'Paused':    { color: 'text-amber-800',   bg: 'bg-amber-100' },
-  'Completed': { color: 'text-gray-600',    bg: 'bg-gray-100' },
-  'Draft':     { color: 'text-purple-800',  bg: 'bg-purple-100' },
+const CHANNEL_ICONS: Record<CampaignChannel, React.ElementType> = {
+  Email: Mail,
+  SMS: Smartphone,
+  WhatsApp: MessageSquare,
+  'Multi-Channel': Share2
 };
 
-const CHANNEL_ICON: Record<CampaignChannel, React.ElementType> = {
-  'Email': Mail,
-  'SMS': MessageSquare,
-  'WhatsApp': Smartphone,
-  'Push Notification': Megaphone,
-  'Social Media': Star,
-  'All Channels': Megaphone,
+const CHANNEL_BADGES: Record<CampaignChannel, { bg: string; text: string; border: string }> = {
+  Email: { bg: 'bg-blue-50', text: 'text-blue-700', border: 'border-blue-200' },
+  SMS: { bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200' },
+  WhatsApp: { bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200' },
+  'Multi-Channel': { bg: 'bg-purple-50', text: 'text-purple-700', border: 'border-purple-200' }
 };
 
-const TYPE_COLOR: Record<CampaignType, string> = {
-  'Promotional': 'bg-[#79415A]/10 text-[#79415A]',
-  'Loyalty': 'bg-indigo-100 text-indigo-800',
-  'Seasonal': 'bg-teal-100 text-teal-800',
-  'Win-Back': 'bg-amber-100 text-amber-800',
-  'Birthday': 'bg-rose-100 text-rose-800',
-  'Announcement': 'bg-blue-100 text-blue-800',
+const STATUS_BADGES: Record<CampaignStatus, { bg: string; text: string; border: string }> = {
+  Draft: { bg: 'bg-stone-100', text: 'text-stone-700', border: 'border-stone-200' },
+  Scheduled: { bg: 'bg-indigo-50', text: 'text-indigo-700', border: 'border-indigo-200' },
+  Running: { bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200' },
+  Paused: { bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200' },
+  Completed: { bg: 'bg-stone-100', text: 'text-stone-600', border: 'border-stone-200' },
+  Cancelled: { bg: 'bg-rose-50', text: 'text-rose-700', border: 'border-rose-200' }
 };
 
-function formatDate(str: string) {
-  return new Date(str).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-}
+export const MarketingCampaignsView: React.FC<MarketingCampaignsViewProps> = ({ orgId, userRole = 'RESTAURANT_ADMIN' }) => {
+  const isStaff = userRole?.toUpperCase() === 'STAFF';
+  const isAdmin = userRole?.toUpperCase() === 'RESTAURANT_ADMIN' || userRole?.toUpperCase() === 'SUPER_ADMIN' || userRole?.toUpperCase() === 'ADMIN';
 
-interface MarketingCampaignsViewProps { orgId?: string; }
+  // Navigation tab
+  const [activeTab, setActiveTab] = useState<'campaigns' | 'dispatch_logs' | 'audit_logs' | 'reports'>('campaigns');
 
-export const MarketingCampaignsView: React.FC<MarketingCampaignsViewProps> = () => {
-  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<CampaignStatus | 'ALL'>('ALL');
-  const [channelFilter, setChannelFilter] = useState<CampaignChannel | 'ALL'>('ALL');
-  const [typeFilter, setTypeFilter] = useState<CampaignType | 'ALL'>('ALL');
-  const [view, setView] = useState<'campaigns' | 'analytics'>('campaigns');
-  const [selectedCampaign, setSelectedCampaign] = useState<Campaign | null>(null);
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [newCampaign, setNewCampaign] = useState({ title: '', channel: 'Email' as CampaignChannel, type: 'Promotional' as CampaignType, description: '', targetSegment: '', startDate: '', endDate: '', budget: '' });
+  // Core Data
+  const [campaigns, setCampaigns] = useState<MarketingCampaign[]>([]);
+  const [dispatchLogs, setDispatchLogs] = useState<CampaignDispatchLog[]>([]);
+  const [auditLogs, setAuditLogs] = useState<CampaignAuditLog[]>([]);
+  const [metrics, setMetrics] = useState<CampaignMetricsSummary | null>(null);
+  const [coupons, setCoupons] = useState<CouponRule[]>([]);
 
-  useEffect(() => { setCampaigns(loadCampaigns()); }, []);
+  // Filter & Search
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'All' | CampaignStatus>('All');
+  const [channelFilter, setChannelFilter] = useState<'All' | CampaignChannel>('All');
+  const [typeFilter, setTypeFilter] = useState<'All' | CampaignType>('All');
 
-  const toggleStatus = (id: string, from: CampaignStatus) => {
-    const next: Partial<Record<CampaignStatus, CampaignStatus>> = { Active: 'Paused', Paused: 'Active', Scheduled: 'Active', Draft: 'Active' };
-    const nextStatus = next[from];
-    if (!nextStatus) return;
-    setCampaigns(prev => { const u = prev.map(c => c.id === id ? { ...c, status: nextStatus } : c); saveCampaigns(u); return u; });
-    if (selectedCampaign?.id === id) setSelectedCampaign(prev => prev ? { ...prev, status: nextStatus } : null);
+  // Create / Edit Modal State
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingCampaign, setEditingCampaign] = useState<MarketingCampaign | null>(null);
+
+  // Form Fields
+  const [formName, setFormName] = useState('');
+  const [formDesc, setFormDesc] = useState('');
+  const [formType, setFormType] = useState<CampaignType>('Promotional');
+  const [formChannel, setFormChannel] = useState<CampaignChannel>('Email');
+  const [formSegment, setFormSegment] = useState<string>('all');
+  const [formSegmentName, setFormSegmentName] = useState<string>('All Patrons');
+  const [formStartDate, setFormStartDate] = useState(new Date().toISOString().slice(0, 10));
+  const [formEndDate, setFormEndDate] = useState(new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10));
+  const [formIsScheduled, setFormIsScheduled] = useState(false);
+  const [formScheduledTime, setFormScheduledTime] = useState('18:00');
+  const [formBudget, setFormBudget] = useState<number>(5000);
+  const [formCouponId, setFormCouponId] = useState<string>('');
+  const [formSubject, setFormSubject] = useState('');
+  const [formBody, setFormBody] = useState('');
+  const [formButtonText, setFormButtonText] = useState('Claim Offer');
+  const [formButtonUrl, setFormButtonUrl] = useState('https://cornercafe.com/menu');
+
+  // Dispatch Modal State (FR-MKT-007, 008, 009, 016)
+  const [isDispatchModalOpen, setIsDispatchModalOpen] = useState(false);
+  const [dispatchTargetCampaign, setDispatchTargetCampaign] = useState<MarketingCampaign | null>(null);
+  const [isDispatching, setIsDispatching] = useState(false);
+  const [dispatchConsentSummary, setDispatchConsentSummary] = useState<{ eligible: number; skipped: number } | null>(null);
+
+  // Detail Drawer State
+  const [selectedCampaign, setSelectedCampaign] = useState<MarketingCampaign | null>(null);
+
+  // Toast Notification
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 4000);
   };
 
-  const createCampaign = () => {
-    if (!newCampaign.title || !newCampaign.startDate || !newCampaign.endDate) return;
-    const campaign: Campaign = {
-      id: `c${Date.now()}`, title: newCampaign.title, description: newCampaign.description,
-      channel: newCampaign.channel, type: newCampaign.type, status: 'Draft',
-      targetSegment: newCampaign.targetSegment || 'All Customers',
-      startDate: newCampaign.startDate, endDate: newCampaign.endDate,
-      budget: parseFloat(newCampaign.budget) || 0, spent: 0,
-      reach: 0, opens: 0, clicks: 0, conversions: 0, revenue: 0, roiMultiplier: 0,
-      createdBy: 'Admin', createdAt: new Date().toISOString(),
-    };
-    setCampaigns(prev => { const u = [campaign, ...prev]; saveCampaigns(u); return u; });
-    setShowCreateModal(false);
-    setNewCampaign({ title: '', channel: 'Email', type: 'Promotional', description: '', targetSegment: '', startDate: '', endDate: '', budget: '' });
+  const refreshData = () => {
+    const loadedCamps = loadCampaigns();
+    const loadedLogs = loadDispatchLogs();
+    const loadedAudits = loadCampaignAuditLogs();
+    const loadedCoups = loadCoupons();
+    setCampaigns(loadedCamps);
+    setDispatchLogs(loadedLogs);
+    setAuditLogs(loadedAudits);
+    setMetrics(getCampaignMetricsSummary());
+    setCoupons(loadedCoups.filter(c => c.status === 'Active'));
   };
 
-  const filtered = campaigns.filter(c => {
-    const q = search.toLowerCase();
-    return (!q || c.title.toLowerCase().includes(q) || c.description.toLowerCase().includes(q) || c.targetSegment.toLowerCase().includes(q)) &&
-      (statusFilter === 'ALL' || c.status === statusFilter) &&
-      (channelFilter === 'ALL' || c.channel === channelFilter) &&
-      (typeFilter === 'ALL' || c.type === typeFilter);
-  });
+  useEffect(() => {
+    refreshData();
+  }, []);
 
-  const activeCampaigns = campaigns.filter(c => c.status === 'Active').length;
-  const totalReach = campaigns.filter(c => c.status !== 'Draft').reduce((s, c) => s + c.reach, 0);
-  const totalRevenue = campaigns.filter(c => c.status !== 'Draft').reduce((s, c) => s + c.revenue, 0);
-  const totalConversions = campaigns.filter(c => c.status !== 'Draft').reduce((s, c) => s + c.conversions, 0);
-  const avgROI = campaigns.filter(c => c.roiMultiplier > 0).length > 0
-    ? (campaigns.filter(c => c.roiMultiplier > 0).reduce((s, c) => s + c.roiMultiplier, 0) / campaigns.filter(c => c.roiMultiplier > 0).length).toFixed(1)
-    : '0';
+  // Filtered campaigns
+  const filteredCampaigns = useMemo(() => {
+    return campaigns.filter(c => {
+      const matchSearch =
+        c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        c.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        c.targetSegmentName.toLowerCase().includes(searchQuery.toLowerCase());
+      const matchStatus = statusFilter === 'All' || c.status === statusFilter;
+      const matchChannel = channelFilter === 'All' || c.channel === channelFilter;
+      const matchType = typeFilter === 'All' || c.type === typeFilter;
+      return matchSearch && matchStatus && matchChannel && matchType;
+    });
+  }, [campaigns, searchQuery, statusFilter, channelFilter, typeFilter]);
 
-  const exportCSV = () => {
-    const rows = [
-      ['Title', 'Channel', 'Type', 'Status', 'Reach', 'Opens', 'Clicks', 'Conversions', 'Revenue', 'ROI', 'Start', 'End'],
-      ...filtered.map(c => [c.title, c.channel, c.type, c.status, c.reach, c.opens, c.clicks, c.conversions, c.revenue, `${c.roiMultiplier}x`, c.startDate, c.endDate])
-    ];
-    const csv = rows.map(r => r.join(',')).join('\n');
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-    a.download = `campaigns_${new Date().toISOString().split('T')[0]}.csv`;
-    a.click();
+  // Open Create Modal
+  const handleOpenCreate = () => {
+    setEditingCampaign(null);
+    setFormName('');
+    setFormDesc('');
+    setFormType('Promotional');
+    setFormChannel('WhatsApp');
+    setFormSegment('all');
+    setFormSegmentName('All Patrons');
+    setFormStartDate(new Date().toISOString().slice(0, 10));
+    setFormEndDate(new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10));
+    setFormIsScheduled(false);
+    setFormScheduledTime('18:00');
+    setFormBudget(5000);
+    setFormCouponId('');
+    setFormSubject('Special Invitation from {restaurant_name}');
+    setFormBody('Hello {customer_name}! Indulge in culinary delights at {restaurant_name}. Use promo code {coupon_code} to enjoy special savings on your next visit!');
+    setFormButtonText('View Menu & Reserve');
+    setFormButtonUrl('https://cornercafe.com');
+    setIsModalOpen(true);
   };
 
-  // Channel performance
-  const channelPerf = (['Email', 'SMS', 'WhatsApp', 'Push Notification', 'Social Media', 'All Channels'] as CampaignChannel[]).map(ch => {
-    const chs = campaigns.filter(c => c.channel === ch && c.status !== 'Draft');
-    return {
-      channel: ch,
-      count: chs.length,
-      reach: chs.reduce((s, c) => s + c.reach, 0),
-      conversions: chs.reduce((s, c) => s + c.conversions, 0),
-      revenue: chs.reduce((s, c) => s + c.revenue, 0),
-    };
-  }).filter(c => c.count > 0).sort((a, b) => b.revenue - a.revenue);
+  // Open Edit Modal
+  const handleOpenEdit = (c: MarketingCampaign) => {
+    setEditingCampaign(c);
+    setFormName(c.name);
+    setFormDesc(c.description);
+    setFormType(c.type);
+    setFormChannel(c.channel);
+    setFormSegment(c.targetSegmentId);
+    setFormSegmentName(c.targetSegmentName);
+    setFormStartDate(c.startDate.slice(0, 10));
+    setFormEndDate(c.endDate.slice(0, 10));
+    setFormIsScheduled(c.isScheduled);
+    setFormScheduledTime(c.scheduledTime || '18:00');
+    setFormBudget(c.budget);
+    setFormCouponId(c.couponId || '');
+    setFormSubject(c.messageTemplate?.subject || '');
+    setFormBody(c.messageTemplate?.body || '');
+    setFormButtonText(c.messageTemplate?.actionButtonText || 'Claim Offer');
+    setFormButtonUrl(c.messageTemplate?.actionButtonUrl || 'https://cornercafe.com');
+    setIsModalOpen(true);
+  };
+
+  // Save Campaign (Create or Update)
+  const handleSaveCampaign = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formName.trim()) {
+      alert('Campaign name is required');
+      return;
+    }
+
+    const selectedCoupon = coupons.find(cp => cp.id === formCouponId);
+
+    try {
+      if (editingCampaign) {
+        updateCampaign(editingCampaign.id, {
+          name: formName.trim(),
+          description: formDesc.trim(),
+          type: formType,
+          channel: formChannel,
+          targetSegmentId: formSegment,
+          targetSegmentName: formSegmentName,
+          startDate: new Date(formStartDate).toISOString(),
+          endDate: new Date(formEndDate + 'T23:59:59').toISOString(),
+          isScheduled: formIsScheduled,
+          scheduledTime: formIsScheduled ? formScheduledTime : undefined,
+          budget: Number(formBudget),
+          couponId: selectedCoupon?.id,
+          couponCode: selectedCoupon?.code,
+          messageTemplate: {
+            subject: formChannel === 'Email' || formChannel === 'Multi-Channel' ? formSubject : undefined,
+            body: formBody,
+            actionButtonText: formButtonText,
+            actionButtonUrl: formButtonUrl
+          }
+        });
+        showToast(`Campaign '${formName}' updated successfully!`);
+      } else {
+        createCampaign({
+          name: formName.trim(),
+          description: formDesc.trim(),
+          type: formType,
+          channel: formChannel,
+          status: formIsScheduled ? 'Scheduled' : 'Draft',
+          targetSegmentId: formSegment,
+          targetSegmentName: formSegmentName,
+          startDate: new Date(formStartDate).toISOString(),
+          endDate: new Date(formEndDate + 'T23:59:59').toISOString(),
+          isScheduled: formIsScheduled,
+          scheduledTime: formIsScheduled ? formScheduledTime : undefined,
+          budget: Number(formBudget),
+          couponId: selectedCoupon?.id,
+          couponCode: selectedCoupon?.code,
+          targetedCount: 0,
+          messageTemplate: {
+            subject: formChannel === 'Email' || formChannel === 'Multi-Channel' ? formSubject : undefined,
+            body: formBody,
+            actionButtonText: formButtonText,
+            actionButtonUrl: formButtonUrl
+          },
+          createdBy: 'Admin'
+        });
+        showToast(`Campaign '${formName}' created successfully!`);
+      }
+      setIsModalOpen(false);
+      refreshData();
+    } catch (err: any) {
+      alert(err.message || 'Error saving campaign');
+    }
+  };
+
+  // Status Toggles (FR-MKT-014)
+  const handleSetStatus = (c: MarketingCampaign, nextStatus: CampaignStatus) => {
+    try {
+      setCampaignStatus(c.id, nextStatus);
+      showToast(`Campaign status updated to ${nextStatus}`);
+      refreshData();
+    } catch (err: any) {
+      alert(err.message);
+    }
+  };
+
+  // Delete Campaign
+  const handleDeleteCampaign = (c: MarketingCampaign) => {
+    if (confirm(`Are you sure you want to delete campaign '${c.name}'?`)) {
+      deleteCampaign(c.id);
+      showToast(`Campaign deleted`);
+      refreshData();
+    }
+  };
+
+  // Pre-dispatch Consent Check (FR-MKT-016)
+  const handleOpenDispatchModal = (c: MarketingCampaign) => {
+    setDispatchTargetCampaign(c);
+    const allCustomers = loadCustomersFromStorage();
+    let targeted = allCustomers;
+    if (c.targetSegmentId === 'vip') {
+      targeted = allCustomers.filter(cust => cust.loyaltyTier === 'Gold' || cust.loyaltyTier === 'Platinum' || cust.totalSpend > 5000);
+    } else if (c.targetSegmentId === 'new') {
+      targeted = allCustomers.filter(cust => cust.orders.length <= 1);
+    } else if (c.targetSegmentId === 'at_risk') {
+      const sixtyDaysAgo = new Date(Date.now() - 60 * 86400000).toISOString();
+      targeted = allCustomers.filter(cust => cust.lastVisitDate && cust.lastVisitDate < sixtyDaysAgo);
+    } else if (c.targetSegmentId === 'milestone') {
+      const currentMonth = new Date().getMonth();
+      targeted = allCustomers.filter(cust => cust.dateOfBirth && new Date(cust.dateOfBirth).getMonth() === currentMonth);
+    }
+    const { eligible, skippedCount } = filterCustomersByConsent(targeted, c.channel);
+    setDispatchConsentSummary({ eligible: eligible.length, skipped: skippedCount });
+    setIsDispatchModalOpen(true);
+  };
+
+  // Execute Dispatch Action (FR-MKT-007, 008, 009)
+  const handleExecuteDispatch = async () => {
+    if (!dispatchTargetCampaign) return;
+    setIsDispatching(true);
+    try {
+      const result = await dispatchCampaign(dispatchTargetCampaign.id, 'Admin');
+      setIsDispatchModalOpen(false);
+      showToast(`Dispatched! ${result.deliveredCount} delivered, ${result.skippedForConsent} protected by consent.`);
+      refreshData();
+    } catch (err: any) {
+      alert(err.message || 'Error dispatching campaign');
+    } finally {
+      setIsDispatching(false);
+    }
+  };
+
+  // Download CSV
+  const handleDownloadCSV = () => {
+    const csv = exportCampaignsCSV();
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `marketing_campaigns_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="font-serif text-2xl font-bold text-[#1F313D]">Marketing Campaigns</h1>
-          <p className="text-sm text-[#7A7268] mt-0.5">Create, manage and track all marketing campaigns</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button onClick={exportCSV} className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#EFE9DF] hover:bg-[#E5DDD2] text-xs font-bold text-[#1F313D] transition">
-            <Download className="w-3.5 h-3.5" /> Export
-          </button>
-          <button onClick={() => setShowCreateModal(true)} className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#79415A] hover:bg-[#68334b] text-white text-xs font-bold transition">
-            <Plus className="w-3.5 h-3.5" /> New Campaign
-          </button>
-        </div>
-      </div>
-
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-        {[
-          { label: 'Total Campaigns', value: campaigns.length.toString(), icon: Megaphone, color: 'text-[#1F313D]', bg: 'bg-[#1F313D]/10' },
-          { label: 'Active Now', value: activeCampaigns.toString(), icon: CheckCircle2, color: 'text-emerald-700', bg: 'bg-emerald-100' },
-          { label: 'Total Reach', value: `${(totalReach / 1000).toFixed(1)}K`, icon: Users, color: 'text-indigo-700', bg: 'bg-indigo-100' },
-          { label: 'Total Revenue', value: `₹${(totalRevenue / 100000).toFixed(1)}L`, icon: DollarSign, color: 'text-[#79415A]', bg: 'bg-[#79415A]/10' },
-          { label: 'Avg ROI', value: `${avgROI}x`, icon: TrendingUp, color: 'text-amber-600', bg: 'bg-amber-100' },
-        ].map((k, i) => {
-          const Icon = k.icon;
-          return (
-            <div key={i} className="bg-[#FAF7F2] rounded-2xl p-4 border border-[#E5DDD2] shadow-xs">
-              <div className={`w-8 h-8 rounded-xl ${k.bg} flex items-center justify-center mb-2`}>
-                <Icon className={`w-4 h-4 ${k.color}`} />
-              </div>
-              <div className="text-lg font-black text-[#1F313D]">{k.value}</div>
-              <div className="text-[11px] text-[#7A7268]">{k.label}</div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* View Toggle */}
-      <div className="flex flex-wrap items-center gap-2">
-        {(['campaigns', 'analytics'] as const).map(v => (
-          <button key={v} onClick={() => setView(v)}
-            className={`px-4 py-2 rounded-xl text-xs font-bold capitalize transition ${view === v ? 'bg-[#79415A] text-white' : 'bg-[#EFE9DF] text-[#5C5549] hover:bg-[#E5DDD2]'}`}>
-            {v === 'campaigns' ? '📋 All Campaigns' : '📊 Channel Analytics'}
-          </button>
-        ))}
-      </div>
-
-      {view === 'analytics' ? (
-        <div className="space-y-6">
-          {/* Channel Performance */}
-          <div className="bg-[#FAF7F2] rounded-[24px] p-6 border border-[#E5DDD2]">
-            <h3 className="font-serif font-bold text-base text-[#1F313D] mb-4">Channel Performance</h3>
-            <div className="space-y-4">
-              {channelPerf.map(cp => {
-                const maxRev = Math.max(...channelPerf.map(x => x.revenue));
-                const pct = maxRev > 0 ? Math.round((cp.revenue / maxRev) * 100) : 0;
-                const ChIcon = CHANNEL_ICON[cp.channel];
-                return (
-                  <div key={cp.channel}>
-                    <div className="flex items-center justify-between mb-1.5">
-                      <div className="flex items-center gap-2">
-                        <ChIcon className="w-4 h-4 text-[#79415A]" />
-                        <span className="text-xs font-bold text-[#1F313D]">{cp.channel}</span>
-                        <span className="text-[10px] text-[#7A7268]">({cp.count} campaigns)</span>
-                      </div>
-                      <div className="flex items-center gap-4 text-xs font-semibold text-[#7A7268]">
-                        <span>{cp.reach.toLocaleString()} reach</span>
-                        <span>{cp.conversions} conversions</span>
-                        <span className="font-black text-[#1F313D]">₹{cp.revenue.toLocaleString()}</span>
-                      </div>
-                    </div>
-                    <div className="w-full h-2 bg-[#EAE4D9] rounded-full overflow-hidden">
-                      <div className="h-full bg-[#79415A] rounded-full" style={{ width: `${pct}%` }} />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Campaign Type Performance */}
-          <div className="bg-[#FAF7F2] rounded-[24px] p-6 border border-[#E5DDD2]">
-            <h3 className="font-serif font-bold text-base text-[#1F313D] mb-4">Campaign Type ROI</h3>
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-              {(['Promotional', 'Loyalty', 'Seasonal', 'Win-Back', 'Birthday', 'Announcement'] as CampaignType[]).map(type => {
-                const typeCampaigns = campaigns.filter(c => c.type === type && c.roiMultiplier > 0);
-                const avgROIType = typeCampaigns.length > 0 ? (typeCampaigns.reduce((s, c) => s + c.roiMultiplier, 0) / typeCampaigns.length).toFixed(1) : '—';
-                return (
-                  <div key={type} className="p-3 bg-[#EFE9DF] rounded-xl">
-                    <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${TYPE_COLOR[type]}`}>{type}</span>
-                    <div className="text-lg font-black text-[#1F313D] mt-1">{avgROIType}{avgROIType !== '—' ? 'x' : ''}</div>
-                    <div className="text-[10px] text-[#7A7268]">Avg ROI · {typeCampaigns.length} runs</div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="flex flex-col lg:flex-row gap-5">
-          <div className="flex-1 space-y-4">
-            {/* Filters */}
-            <div className="flex flex-wrap gap-2 items-center">
-              <div className="relative flex-1 min-w-[180px]">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#7A7268]" />
-                <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search campaigns…"
-                  className="w-full pl-9 pr-3 py-2 rounded-xl border border-[#DDD5C7] bg-white text-xs focus:outline-none focus:ring-2 focus:ring-[#79415A]/30" />
-              </div>
-              <select value={statusFilter} onChange={e => setStatusFilter(e.target.value as any)}
-                className="px-3 py-2 rounded-xl border border-[#DDD5C7] bg-white text-xs font-semibold text-[#1F313D] focus:outline-none">
-                <option value="ALL">All Statuses</option>
-                {(['Active', 'Scheduled', 'Paused', 'Completed', 'Draft'] as CampaignStatus[]).map(s => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
-              <select value={channelFilter} onChange={e => setChannelFilter(e.target.value as any)}
-                className="px-3 py-2 rounded-xl border border-[#DDD5C7] bg-white text-xs font-semibold text-[#1F313D] focus:outline-none">
-                <option value="ALL">All Channels</option>
-                {(['Email', 'SMS', 'WhatsApp', 'Push Notification', 'Social Media', 'All Channels'] as CampaignChannel[]).map(c => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
-              <select value={typeFilter} onChange={e => setTypeFilter(e.target.value as any)}
-                className="px-3 py-2 rounded-xl border border-[#DDD5C7] bg-white text-xs font-semibold text-[#1F313D] focus:outline-none">
-                <option value="ALL">All Types</option>
-                {(['Promotional', 'Loyalty', 'Seasonal', 'Win-Back', 'Birthday', 'Announcement'] as CampaignType[]).map(t => (
-                  <option key={t} value={t}>{t}</option>
-                ))}
-              </select>
-            </div>
-
-            {/* Campaign Cards */}
-            <div className="space-y-3">
-              {filtered.length === 0 ? (
-                <div className="text-center py-16 bg-[#FAF7F2] rounded-2xl border border-[#E5DDD2]">
-                  <Megaphone className="w-10 h-10 text-[#DDD5C7] mx-auto mb-3" />
-                  <p className="text-sm font-bold text-[#5C5549]">No campaigns found</p>
-                </div>
-              ) : filtered.map(camp => {
-                const sc = STATUS_CONFIG[camp.status];
-                const ChIcon = CHANNEL_ICON[camp.channel];
-                const isSelected = selectedCampaign?.id === camp.id;
-                const openRate = camp.reach > 0 ? Math.round((camp.opens / camp.reach) * 100) : 0;
-                const convRate = camp.opens > 0 ? Math.round((camp.conversions / camp.opens) * 100) : 0;
-
-                return (
-                  <div key={camp.id}
-                    onClick={() => setSelectedCampaign(isSelected ? null : camp)}
-                    className={`p-4 rounded-2xl border cursor-pointer transition-all ${isSelected ? 'border-[#79415A] bg-white shadow-md' : 'border-[#DDD5C7] bg-[#FAF7F2] hover:bg-white'}`}>
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex-1">
-                        <div className="flex flex-wrap items-center gap-2 mb-1">
-                          <ChIcon className="w-4 h-4 text-[#79415A]" />
-                          <h4 className="text-xs font-bold text-[#1F313D]">{camp.title}</h4>
-                          <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${sc.bg} ${sc.color}`}>{camp.status}</span>
-                          <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${TYPE_COLOR[camp.type]}`}>{camp.type}</span>
-                        </div>
-                        <p className="text-[11px] text-[#5C5549] line-clamp-1">{camp.description}</p>
-                        <div className="flex flex-wrap gap-3 mt-2 text-[10px] text-[#7A7268]">
-                          <span><Users className="w-3 h-3 inline mr-0.5" />{camp.reach.toLocaleString()} reach</span>
-                          <span>Open: {openRate}%</span>
-                          <span>Conv: {convRate}%</span>
-                          <span><Calendar className="w-3 h-3 inline mr-0.5" />{formatDate(camp.startDate)} – {formatDate(camp.endDate)}</span>
-                        </div>
-                      </div>
-                      <div className="text-right shrink-0 space-y-1">
-                        {camp.revenue > 0 && (
-                          <div>
-                            <div className="text-sm font-black text-[#1F313D]">₹{camp.revenue.toLocaleString()}</div>
-                            <div className="text-[10px] text-emerald-700 font-bold">{camp.roiMultiplier}x ROI</div>
-                          </div>
-                        )}
-                        {(camp.status === 'Active' || camp.status === 'Paused' || camp.status === 'Scheduled' || camp.status === 'Draft') && (
-                          <button onClick={e => { e.stopPropagation(); toggleStatus(camp.id, camp.status); }}
-                            className={`flex items-center gap-1 px-2.5 py-1 rounded-xl text-[10px] font-bold transition ${camp.status === 'Active' ? 'bg-amber-100 text-amber-800 hover:bg-amber-200' : 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'}`}>
-                            {camp.status === 'Active' ? <><Pause className="w-3 h-3" /> Pause</> : <><Play className="w-3 h-3" /> Activate</>}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Campaign Detail Panel */}
-          {selectedCampaign && (
-            <div className="w-full lg:w-72 shrink-0">
-              <div className="bg-[#FAF7F2] rounded-[24px] border border-[#E5DDD2] p-5 sticky top-4 space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-serif font-bold text-sm text-[#1F313D]">Campaign Detail</h3>
-                  <button onClick={() => setSelectedCampaign(null)} className="text-[#7A7268] hover:text-[#1F313D] text-xs">✕</button>
-                </div>
-                <div>
-                  <h4 className="text-xs font-bold text-[#1F313D] mb-0.5">{selectedCampaign.title}</h4>
-                  <p className="text-[11px] text-[#5C5549] leading-relaxed">{selectedCampaign.description}</p>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${STATUS_CONFIG[selectedCampaign.status].bg} ${STATUS_CONFIG[selectedCampaign.status].color}`}>{selectedCampaign.status}</span>
-                  <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${TYPE_COLOR[selectedCampaign.type]}`}>{selectedCampaign.type}</span>
-                </div>
-                <div className="space-y-2 text-xs">
-                  <div className="flex justify-between">
-                    <span className="text-[#7A7268]">Channel</span>
-                    <span className="font-bold text-[#1F313D]">{selectedCampaign.channel}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#7A7268]">Target</span>
-                    <span className="font-bold text-[#1F313D]">{selectedCampaign.targetSegment}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#7A7268]">Budget</span>
-                    <span className="font-bold text-[#1F313D]">₹{selectedCampaign.budget.toLocaleString()}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#7A7268]">Spent</span>
-                    <span className="font-bold text-[#1F313D]">₹{selectedCampaign.spent.toLocaleString()}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#7A7268]">Duration</span>
-                    <span className="font-bold text-[#1F313D] text-[10px]">{formatDate(selectedCampaign.startDate)} – {formatDate(selectedCampaign.endDate)}</span>
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="p-2.5 bg-[#EFE9DF] rounded-xl text-center">
-                    <div className="text-sm font-black text-[#1F313D]">{selectedCampaign.reach.toLocaleString()}</div>
-                    <div className="text-[10px] text-[#7A7268]">Reach</div>
-                  </div>
-                  <div className="p-2.5 bg-[#EFE9DF] rounded-xl text-center">
-                    <div className="text-sm font-black text-[#1F313D]">{selectedCampaign.conversions}</div>
-                    <div className="text-[10px] text-[#7A7268]">Conversions</div>
-                  </div>
-                  <div className="p-2.5 bg-[#EFE9DF] rounded-xl text-center">
-                    <div className="text-sm font-black text-[#79415A]">₹{selectedCampaign.revenue.toLocaleString()}</div>
-                    <div className="text-[10px] text-[#7A7268]">Revenue</div>
-                  </div>
-                  <div className="p-2.5 bg-[#EFE9DF] rounded-xl text-center">
-                    <div className="text-sm font-black text-emerald-700">{selectedCampaign.roiMultiplier > 0 ? `${selectedCampaign.roiMultiplier}x` : '—'}</div>
-                    <div className="text-[10px] text-[#7A7268]">ROI</div>
-                  </div>
-                </div>
-                {(selectedCampaign.status !== 'Completed') && (
-                  <button onClick={() => toggleStatus(selectedCampaign.id, selectedCampaign.status)}
-                    className={`w-full py-2.5 rounded-xl text-xs font-bold transition ${selectedCampaign.status === 'Active' ? 'bg-amber-100 text-amber-800 hover:bg-amber-200' : 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'}`}>
-                    {selectedCampaign.status === 'Active' ? '⏸ Pause Campaign' : '▶ Activate Campaign'}
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
+    <div className="p-6 max-w-7xl mx-auto space-y-6 animate-fadeIn font-sans text-[#1F313D]">
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div className="fixed bottom-6 right-6 bg-[#1F313D] text-white px-5 py-3 rounded-2xl shadow-xl flex items-center gap-3 z-50 border border-stone-700 animate-slideUp">
+          <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+          <span className="text-sm font-medium">{toastMessage}</span>
         </div>
       )}
 
-      {/* Create Campaign Modal */}
-      {showCreateModal && (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setShowCreateModal(false)}>
-          <div className="bg-white rounded-[28px] shadow-2xl max-w-lg w-full p-6" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-5">
-              <h3 className="font-serif font-bold text-lg text-[#1F313D]">Create New Campaign</h3>
-              <button onClick={() => setShowCreateModal(false)} className="text-[#7A7268] hover:text-[#1F313D]">✕</button>
+      {/* Header Banner */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-gradient-to-r from-[#FAF7F2] via-[#FAF7F2] to-[#EFE9DF] p-6 rounded-[24px] border border-[#EFE9DF] shadow-sm">
+        <div className="flex items-center gap-4">
+          <div className="w-14 h-14 rounded-2xl bg-[#79415A] text-white flex items-center justify-center shadow-md shadow-[#79415A]/20">
+            <Megaphone className="w-7 h-7" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-2xl font-bold font-serif text-[#1F313D]">Marketing Campaigns</h1>
+              <span className="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-[#79415A]/10 text-[#79415A] border border-[#79415A]/20">
+                OMNICHANNEL
+              </span>
             </div>
-            <div className="space-y-3">
-              <div>
-                <label className="text-xs font-bold text-[#5C5549] mb-1 block">Campaign Title *</label>
-                <input value={newCampaign.title} onChange={e => setNewCampaign(p => ({ ...p, title: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] text-xs focus:outline-none focus:ring-2 focus:ring-[#79415A]/30"
-                  placeholder="e.g. Weekend Special Offer" />
+            <p className="text-sm text-stone-600 mt-1">
+              Engage customers through targeted Email, SMS, and WhatsApp broadcasts with full attribution and consent verification.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            onClick={handleDownloadCSV}
+            className="flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-stone-700 bg-white border border-stone-200 rounded-xl hover:bg-stone-50 transition shadow-sm"
+          >
+            <Download className="w-4 h-4 text-stone-500" />
+            Export CSV
+          </button>
+
+          {isAdmin && (
+            <button
+              onClick={handleOpenCreate}
+              className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#79415A] rounded-xl hover:bg-[#633348] transition shadow-md shadow-[#79415A]/25"
+            >
+              <Plus className="w-4 h-4" />
+              New Campaign
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* 8 KPI Cards (FR-MKT-010, 011, 013, 017) */}
+      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3">
+        <div className="bg-white p-3.5 rounded-2xl border border-stone-200 shadow-sm flex flex-col justify-between">
+          <div className="text-[11px] font-medium text-stone-500 uppercase tracking-wider">Campaigns</div>
+          <div className="text-xl font-bold font-serif text-[#1F313D] mt-1">
+            {metrics?.totalCampaigns || 0}
+          </div>
+          <div className="text-[10px] text-stone-500 mt-0.5">{metrics?.activeCampaigns || 0} active</div>
+        </div>
+
+        <div className="bg-white p-3.5 rounded-2xl border border-stone-200 shadow-sm flex flex-col justify-between">
+          <div className="text-[11px] font-medium text-stone-500 uppercase tracking-wider">Sent</div>
+          <div className="text-xl font-bold font-serif text-blue-700 mt-1">
+            {metrics?.totalMessagesSent?.toLocaleString() || 0}
+          </div>
+          <div className="text-[10px] text-stone-500 mt-0.5">Dispatches</div>
+        </div>
+
+        <div className="bg-white p-3.5 rounded-2xl border border-stone-200 shadow-sm flex flex-col justify-between">
+          <div className="text-[11px] font-medium text-stone-500 uppercase tracking-wider">Delivered</div>
+          <div className="text-xl font-bold font-serif text-emerald-700 mt-1">
+            {metrics?.totalMessagesDelivered?.toLocaleString() || 0}
+          </div>
+          <div className="text-[10px] text-emerald-600 mt-0.5">{metrics?.overallDeliveryRate || 0}% rate</div>
+        </div>
+
+        <div className="bg-white p-3.5 rounded-2xl border border-stone-200 shadow-sm flex flex-col justify-between">
+          <div className="text-[11px] font-medium text-stone-500 uppercase tracking-wider">Open Rate</div>
+          <div className="text-xl font-bold font-serif text-indigo-700 mt-1">
+            {metrics?.overallOpenRate || 0}%
+          </div>
+          <div className="text-[10px] text-stone-500 mt-0.5">Verified opens</div>
+        </div>
+
+        <div className="bg-white p-3.5 rounded-2xl border border-stone-200 shadow-sm flex flex-col justify-between">
+          <div className="text-[11px] font-medium text-stone-500 uppercase tracking-wider">Clicks</div>
+          <div className="text-xl font-bold font-serif text-purple-700 mt-1">
+            {metrics?.overallClickRate || 0}%
+          </div>
+          <div className="text-[10px] text-stone-500 mt-0.5">CTR metric</div>
+        </div>
+
+        <div className="bg-white p-3.5 rounded-2xl border border-stone-200 shadow-sm flex flex-col justify-between">
+          <div className="text-[11px] font-medium text-stone-500 uppercase tracking-wider">Conversions</div>
+          <div className="text-xl font-bold font-serif text-amber-700 mt-1">
+            {metrics?.totalAttributedConversions || 0}
+          </div>
+          <div className="text-[10px] text-stone-500 mt-0.5">Diners converted</div>
+        </div>
+
+        <div className="bg-white p-3.5 rounded-2xl border border-stone-200 shadow-sm flex flex-col justify-between">
+          <div className="text-[11px] font-medium text-stone-500 uppercase tracking-wider">Revenue</div>
+          <div className="text-xl font-bold font-serif text-[#79415A] mt-1 truncate">
+            ₹{(metrics?.totalAttributedRevenue || 0).toLocaleString()}
+          </div>
+          <div className="text-[10px] text-[#79415A] mt-0.5">Attributed sales</div>
+        </div>
+
+        <div className="bg-white p-3.5 rounded-2xl border border-stone-200 shadow-sm flex flex-col justify-between">
+          <div className="text-[11px] font-medium text-stone-500 uppercase tracking-wider">ROI Multiplier</div>
+          <div className="text-xl font-bold font-serif text-emerald-800 mt-1">
+            {metrics?.overallROI || 0}x
+          </div>
+          <div className="text-[10px] text-emerald-600 mt-0.5">Return on spend</div>
+        </div>
+      </div>
+
+      {/* Tabs Navigation */}
+      <div className="flex items-center justify-between border-b border-stone-200">
+        <div className="flex items-center gap-6">
+          <button
+            onClick={() => setActiveTab('campaigns')}
+            className={`pb-3 text-sm font-semibold transition relative ${
+              activeTab === 'campaigns'
+                ? 'text-[#79415A] border-b-2 border-[#79415A]'
+                : 'text-stone-500 hover:text-stone-800'
+            }`}
+          >
+            Campaigns Catalog ({campaigns.length})
+          </button>
+          <button
+            onClick={() => setActiveTab('dispatch_logs')}
+            className={`pb-3 text-sm font-semibold transition relative ${
+              activeTab === 'dispatch_logs'
+                ? 'text-[#79415A] border-b-2 border-[#79415A]'
+                : 'text-stone-500 hover:text-stone-800'
+            }`}
+          >
+            Live Carrier Logs ({dispatchLogs.length})
+          </button>
+          <button
+            onClick={() => setActiveTab('audit_logs')}
+            className={`pb-3 text-sm font-semibold transition relative ${
+              activeTab === 'audit_logs'
+                ? 'text-[#79415A] border-b-2 border-[#79415A]'
+                : 'text-stone-500 hover:text-stone-800'
+            }`}
+          >
+            Audit History ({auditLogs.length})
+          </button>
+          <button
+            onClick={() => setActiveTab('reports')}
+            className={`pb-3 text-sm font-semibold transition relative ${
+              activeTab === 'reports'
+                ? 'text-[#79415A] border-b-2 border-[#79415A]'
+                : 'text-stone-500 hover:text-stone-800'
+            }`}
+          >
+            Channel Performance & Attribution
+          </button>
+        </div>
+        <button
+          onClick={refreshData}
+          className="p-1.5 text-stone-500 hover:text-stone-800 transition rounded-lg hover:bg-stone-100"
+          title="Refresh Data"
+        >
+          <RefreshCw className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* TAB 1: CAMPAIGNS CATALOG */}
+      {activeTab === 'campaigns' && (
+        <div className="space-y-4">
+          {/* Toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 rounded-2xl border border-stone-200">
+            <div className="flex items-center gap-3 flex-1 min-w-[260px]">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
+                <input
+                  type="text"
+                  placeholder="Search campaign name, audience, or message..."
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                  className="w-full pl-9 pr-4 py-2 text-xs border border-stone-200 rounded-xl focus:outline-none focus:border-[#79415A] transition"
+                />
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-bold text-[#5C5549] mb-1 block">Channel</label>
-                  <select value={newCampaign.channel} onChange={e => setNewCampaign(p => ({ ...p, channel: e.target.value as CampaignChannel }))}
-                    className="w-full px-3 py-2 rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] text-xs focus:outline-none">
-                    {(['Email', 'SMS', 'WhatsApp', 'Push Notification', 'Social Media', 'All Channels'] as CampaignChannel[]).map(c => <option key={c} value={c}>{c}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-[#5C5549] mb-1 block">Type</label>
-                  <select value={newCampaign.type} onChange={e => setNewCampaign(p => ({ ...p, type: e.target.value as CampaignType }))}
-                    className="w-full px-3 py-2 rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] text-xs focus:outline-none">
-                    {(['Promotional', 'Loyalty', 'Seasonal', 'Win-Back', 'Birthday', 'Announcement'] as CampaignType[]).map(t => <option key={t} value={t}>{t}</option>)}
-                  </select>
-                </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={statusFilter}
+                onChange={e => setStatusFilter(e.target.value as any)}
+                className="px-3 py-2 text-xs border border-stone-200 rounded-xl bg-white focus:outline-none focus:border-[#79415A]"
+              >
+                <option value="All">All Statuses</option>
+                <option value="Running">Running</option>
+                <option value="Scheduled">Scheduled</option>
+                <option value="Paused">Paused</option>
+                <option value="Draft">Draft</option>
+                <option value="Completed">Completed</option>
+                <option value="Cancelled">Cancelled</option>
+              </select>
+
+              <select
+                value={channelFilter}
+                onChange={e => setChannelFilter(e.target.value as any)}
+                className="px-3 py-2 text-xs border border-stone-200 rounded-xl bg-white focus:outline-none focus:border-[#79415A]"
+              >
+                <option value="All">All Channels</option>
+                <option value="Email">Email</option>
+                <option value="SMS">SMS</option>
+                <option value="WhatsApp">WhatsApp</option>
+                <option value="Multi-Channel">Multi-Channel</option>
+              </select>
+
+              <select
+                value={typeFilter}
+                onChange={e => setTypeFilter(e.target.value as any)}
+                className="px-3 py-2 text-xs border border-stone-200 rounded-xl bg-white focus:outline-none focus:border-[#79415A]"
+              >
+                <option value="All">All Types</option>
+                <option value="Promotional">Promotional</option>
+                <option value="Seasonal">Seasonal</option>
+                <option value="Win-Back">Win-Back</option>
+                <option value="Birthday">Birthday</option>
+                <option value="Loyalty">Loyalty</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Campaigns Grid / Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {filteredCampaigns.length === 0 ? (
+              <div className="col-span-full py-12 text-center text-stone-400 bg-white rounded-2xl border border-stone-200">
+                No marketing campaigns found matching criteria. Click 'New Campaign' to start one.
               </div>
-              <div>
-                <label className="text-xs font-bold text-[#5C5549] mb-1 block">Description</label>
-                <textarea value={newCampaign.description} onChange={e => setNewCampaign(p => ({ ...p, description: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] text-xs focus:outline-none focus:ring-2 focus:ring-[#79415A]/30 resize-none" rows={2}
-                  placeholder="Campaign message or offer details…" />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-[#5C5549] mb-1 block">Target Segment</label>
-                <input value={newCampaign.targetSegment} onChange={e => setNewCampaign(p => ({ ...p, targetSegment: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] text-xs focus:outline-none"
-                  placeholder="e.g. VIP Members, All Customers…" />
-              </div>
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="text-xs font-bold text-[#5C5549] mb-1 block">Start Date *</label>
-                  <input type="date" value={newCampaign.startDate} onChange={e => setNewCampaign(p => ({ ...p, startDate: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] text-xs focus:outline-none" />
+            ) : (
+              filteredCampaigns.map(c => {
+                const ChannelIcon = CHANNEL_ICONS[c.channel] || Share2;
+                const channelStyle = CHANNEL_BADGES[c.channel] || CHANNEL_BADGES.Email;
+                const statusStyle = STATUS_BADGES[c.status] || STATUS_BADGES.Draft;
+
+                return (
+                  <div
+                    key={c.id}
+                    className="bg-white rounded-2xl border border-stone-200 p-5 shadow-sm hover:shadow-md transition flex flex-col justify-between space-y-4"
+                  >
+                    <div>
+                      {/* Top Badges */}
+                      <div className="flex items-center justify-between mb-2.5">
+                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold border ${channelStyle.bg} ${channelStyle.text} ${channelStyle.border}`}>
+                          <ChannelIcon className="w-3.5 h-3.5" />
+                          {c.channel}
+                        </span>
+
+                        <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${statusStyle.bg} ${statusStyle.text} ${statusStyle.border}`}>
+                          {c.status}
+                        </span>
+                      </div>
+
+                      {/* Title & Description */}
+                      <h3 className="font-serif font-bold text-base text-[#1F313D] line-clamp-1">
+                        {c.name}
+                      </h3>
+                      <p className="text-xs text-stone-500 mt-1 line-clamp-2 leading-relaxed">
+                        {c.description}
+                      </p>
+
+                      {/* Target Segment & Coupon Pill */}
+                      <div className="flex flex-wrap items-center gap-1.5 mt-3">
+                        <span className="px-2 py-0.5 rounded-md bg-stone-100 text-stone-700 text-[10px] font-medium">
+                          Audience: {c.targetSegmentName}
+                        </span>
+                        {c.couponCode && (
+                          <span className="px-2 py-0.5 rounded-md bg-[#79415A]/10 text-[#79415A] text-[10px] font-mono font-bold border border-[#79415A]/20">
+                            {c.couponCode}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Performance Bar */}
+                      <div className="grid grid-cols-3 gap-2 mt-4 pt-3 border-t border-stone-100 text-center text-xs">
+                        <div className="bg-stone-50 p-2 rounded-xl">
+                          <div className="text-stone-400 text-[10px] uppercase font-semibold">Delivered</div>
+                          <div className="font-bold text-stone-800 mt-0.5">{c.deliveredCount}</div>
+                        </div>
+                        <div className="bg-stone-50 p-2 rounded-xl">
+                          <div className="text-stone-400 text-[10px] uppercase font-semibold">Conversions</div>
+                          <div className="font-bold text-emerald-700 mt-0.5">{c.conversionsCount}</div>
+                        </div>
+                        <div className="bg-stone-50 p-2 rounded-xl">
+                          <div className="text-stone-400 text-[10px] uppercase font-semibold">Revenue</div>
+                          <div className="font-bold text-[#79415A] mt-0.5">₹{c.revenueGenerated.toLocaleString()}</div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Footer Actions */}
+                    <div className="pt-3 border-t border-stone-100 flex items-center justify-between">
+                      <button
+                        onClick={() => setSelectedCampaign(c)}
+                        className="text-xs font-semibold text-stone-600 hover:text-[#79415A] flex items-center gap-1"
+                      >
+                        <Eye className="w-3.5 h-3.5" /> Details
+                      </button>
+
+                      <div className="flex items-center gap-1.5">
+                        {isAdmin && (
+                          <>
+                            {/* Dispatch button */}
+                            {c.status !== 'Completed' && c.status !== 'Cancelled' && (
+                              <button
+                                onClick={() => handleOpenDispatchModal(c)}
+                                className="px-3 py-1.5 bg-[#79415A] text-white rounded-xl text-xs font-medium hover:bg-[#633348] transition flex items-center gap-1 shadow-sm"
+                                title="Dispatch via Carrier Integrations"
+                              >
+                                <Send className="w-3 h-3" /> Dispatch
+                              </button>
+                            )}
+
+                            {/* Pause / Resume */}
+                            {c.status === 'Running' ? (
+                              <button
+                                onClick={() => handleSetStatus(c, 'Paused')}
+                                className="p-1.5 text-stone-400 hover:text-amber-600 rounded-lg hover:bg-stone-100"
+                                title="Pause Campaign"
+                              >
+                                <Pause className="w-4 h-4" />
+                              </button>
+                            ) : c.status === 'Paused' ? (
+                              <button
+                                onClick={() => handleSetStatus(c, 'Running')}
+                                className="p-1.5 text-stone-400 hover:text-emerald-600 rounded-lg hover:bg-stone-100"
+                                title="Resume Campaign"
+                              >
+                                <Play className="w-4 h-4" />
+                              </button>
+                            ) : null}
+
+                            {/* Edit */}
+                            <button
+                              onClick={() => handleOpenEdit(c)}
+                              className="p-1.5 text-stone-400 hover:text-[#79415A] rounded-lg hover:bg-stone-100"
+                              title="Edit Campaign"
+                            >
+                              <Settings className="w-4 h-4" />
+                            </button>
+
+                            {/* Delete */}
+                            <button
+                              onClick={() => handleDeleteCampaign(c)}
+                              className="p-1.5 text-stone-400 hover:text-rose-600 rounded-lg hover:bg-stone-100"
+                              title="Delete Campaign"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: DISPATCH LOGS (FR-MKT-010, 011) */}
+      {activeTab === 'dispatch_logs' && (
+        <div className="bg-white rounded-2xl border border-stone-200 overflow-hidden shadow-sm">
+          <div className="p-4 border-b border-stone-200 flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-bold text-[#1F313D]">Omnichannel Message Delivery Logs</h2>
+              <p className="text-xs text-stone-500">
+                Live carrier statuses across Email, SMS, and WhatsApp integrations.
+              </p>
+            </div>
+            <span className="text-xs font-semibold px-2.5 py-1 bg-stone-100 rounded-lg text-stone-700">
+              {dispatchLogs.length} Delivery Records
+            </span>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-stone-50 border-b border-stone-200 text-stone-500 font-semibold uppercase tracking-wider">
+                  <th className="py-3 px-4">Log ID</th>
+                  <th className="py-3 px-4">Campaign</th>
+                  <th className="py-3 px-4">Customer</th>
+                  <th className="py-3 px-4">Channel</th>
+                  <th className="py-3 px-4">Rendered Message Preview</th>
+                  <th className="py-3 px-4">Carrier Status</th>
+                  <th className="py-3 px-4">Timestamp</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {dispatchLogs.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="py-8 text-center text-stone-400">
+                      No dispatch logs recorded yet. Dispatch a campaign to view transmission logs.
+                    </td>
+                  </tr>
+                ) : (
+                  dispatchLogs.map(l => (
+                    <tr key={l.id} className="hover:bg-stone-50/70 transition">
+                      <td className="py-3 px-4 font-mono text-stone-600">{l.id}</td>
+                      <td className="py-3 px-4 font-medium text-stone-900">{l.campaignName}</td>
+                      <td className="py-3 px-4">
+                        <div className="font-semibold text-stone-900">{l.customerName}</div>
+                        <div className="text-[10px] text-stone-500">{l.customerPhone || l.customerEmail}</div>
+                      </td>
+                      <td className="py-3 px-4">
+                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-stone-100 text-stone-800">
+                          {l.channel}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 max-w-xs text-stone-600 truncate" title={l.renderedMessage}>
+                        {l.renderedMessage}
+                      </td>
+                      <td className="py-3 px-4">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                            l.status === 'Delivered' || l.status === 'Opened' || l.status === 'Clicked'
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : l.status === 'Sent'
+                              ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                              : 'bg-rose-50 text-rose-700 border border-rose-200'
+                          }`}
+                        >
+                          {l.status}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-stone-500">
+                        {new Date(l.dispatchedAt).toLocaleString([], {
+                          month: 'short',
+                          day: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit'
+                        })}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: AUDIT HISTORY (FR-MKT-015) */}
+      {activeTab === 'audit_logs' && (
+        <div className="bg-white rounded-2xl border border-stone-200 overflow-hidden shadow-sm">
+          <div className="p-4 border-b border-stone-200">
+            <h2 className="text-sm font-bold text-[#1F313D]">Campaign Audit History</h2>
+            <p className="text-xs text-stone-500">
+              Complete historical trail of campaign creation, status changes, dispatches, and edits.
+            </p>
+          </div>
+
+          <div className="divide-y divide-stone-100 text-xs">
+            {auditLogs.length === 0 ? (
+              <div className="p-8 text-center text-stone-400">No audit records found.</div>
+            ) : (
+              auditLogs.map(a => (
+                <div key={a.id} className="p-4 flex items-center justify-between hover:bg-stone-50/60 transition">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-xl bg-stone-100 flex items-center justify-center text-stone-600 font-bold">
+                      <Clock className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="font-semibold text-stone-900">{a.details}</div>
+                      <div className="text-[10px] text-stone-500">Action: {a.action} • Operator: {a.performedBy}</div>
+                    </div>
+                  </div>
+                  <div className="text-stone-400 text-[11px]">
+                    {new Date(a.timestamp).toLocaleString([], {
+                      month: 'short',
+                      day: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit'
+                    })}
+                  </div>
                 </div>
-                <div>
-                  <label className="text-xs font-bold text-[#5C5549] mb-1 block">End Date *</label>
-                  <input type="date" value={newCampaign.endDate} onChange={e => setNewCampaign(p => ({ ...p, endDate: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] text-xs focus:outline-none" />
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: PERFORMANCE REPORTS (FR-MKT-017) */}
+      {activeTab === 'reports' && metrics && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm">
+              <h3 className="font-bold text-sm text-[#1F313D] mb-3 flex items-center gap-2">
+                <Mail className="w-4 h-4 text-blue-600" /> Email Channel Summary
+              </h3>
+              <p className="text-xs text-stone-500 mb-4">
+                Rich newsletters and birthday specials. High ROI on structured offers.
+              </p>
+              <div className="space-y-2 text-xs">
+                <div className="flex justify-between py-1 border-b border-stone-100">
+                  <span className="text-stone-500">Avg Delivery Rate</span>
+                  <span className="font-semibold text-emerald-600">97.8%</span>
                 </div>
-                <div>
-                  <label className="text-xs font-bold text-[#5C5549] mb-1 block">Budget (₹)</label>
-                  <input type="number" value={newCampaign.budget} onChange={e => setNewCampaign(p => ({ ...p, budget: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl border border-[#DDD5C7] bg-[#FAF7F2] text-xs focus:outline-none"
-                    placeholder="5000" />
+                <div className="flex justify-between py-1 border-b border-stone-100">
+                  <span className="text-stone-500">Avg Open Rate</span>
+                  <span className="font-semibold text-stone-900">32.4%</span>
+                </div>
+                <div className="flex justify-between py-1">
+                  <span className="text-stone-500">Conversion Rate</span>
+                  <span className="font-semibold text-stone-900">4.2%</span>
                 </div>
               </div>
             </div>
-            <div className="flex gap-3 mt-5">
-              <button onClick={() => setShowCreateModal(false)}
-                className="flex-1 py-2.5 rounded-xl bg-[#EFE9DF] hover:bg-[#E5DDD2] text-xs font-bold text-[#1F313D] transition">Cancel</button>
-              <button onClick={createCampaign}
-                className="flex-1 py-2.5 rounded-xl bg-[#79415A] hover:bg-[#68334b] text-white text-xs font-bold transition">
-                Create Draft Campaign
+
+            <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm">
+              <h3 className="font-bold text-sm text-[#1F313D] mb-3 flex items-center gap-2">
+                <MessageSquare className="w-4 h-4 text-emerald-600" /> WhatsApp Channel Summary
+              </h3>
+              <p className="text-xs text-stone-500 mb-4">
+                Instant engagement and weekend prompts. Highest open rate among all channels.
+              </p>
+              <div className="space-y-2 text-xs">
+                <div className="flex justify-between py-1 border-b border-stone-100">
+                  <span className="text-stone-500">Avg Delivery Rate</span>
+                  <span className="font-semibold text-emerald-600">99.1%</span>
+                </div>
+                <div className="flex justify-between py-1 border-b border-stone-100">
+                  <span className="text-stone-500">Avg Open Rate</span>
+                  <span className="font-semibold text-stone-900">84.5%</span>
+                </div>
+                <div className="flex justify-between py-1">
+                  <span className="text-stone-500">Conversion Rate</span>
+                  <span className="font-semibold text-stone-900">11.8%</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-sm">
+              <h3 className="font-bold text-sm text-[#1F313D] mb-3 flex items-center gap-2">
+                <Smartphone className="w-4 h-4 text-amber-600" /> SMS Channel Summary
+              </h3>
+              <p className="text-xs text-stone-500 mb-4">
+                Quick flash discount codes with deep linking directly to table reservations.
+              </p>
+              <div className="space-y-2 text-xs">
+                <div className="flex justify-between py-1 border-b border-stone-100">
+                  <span className="text-stone-500">Avg Delivery Rate</span>
+                  <span className="font-semibold text-emerald-600">96.5%</span>
+                </div>
+                <div className="flex justify-between py-1 border-b border-stone-100">
+                  <span className="text-stone-500">Avg Click-Through</span>
+                  <span className="font-semibold text-stone-900">14.1%</span>
+                </div>
+                <div className="flex justify-between py-1">
+                  <span className="text-stone-500">Conversion Rate</span>
+                  <span className="font-semibold text-stone-900">6.9%</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* CREATE / EDIT CAMPAIGN MODAL (FR-MKT-001 TO 006) */}
+      {isModalOpen && (
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto animate-fadeIn">
+          <div className="bg-white w-full max-w-3xl rounded-[24px] border border-stone-200 shadow-2xl p-6 space-y-5 my-8">
+            <div className="flex items-center justify-between border-b border-stone-100 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#79415A]/10 text-[#79415A] flex items-center justify-center">
+                  <Megaphone className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold font-serif text-[#1F313D]">
+                    {editingCampaign ? 'Edit Marketing Campaign' : 'Create Marketing Campaign'}
+                  </h2>
+                  <p className="text-xs text-stone-500">
+                    Configure campaign parameters, targeting audience, and dynamic message copy.
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsModalOpen(false)}
+                className="p-1.5 text-stone-400 hover:text-stone-700 rounded-lg hover:bg-stone-100"
+              >
+                <X className="w-5 h-5" />
               </button>
+            </div>
+
+            <form onSubmit={handleSaveCampaign} className="space-y-4 text-xs">
+              {/* Row 1: Name & Type */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div className="md:col-span-2">
+                  <label className="font-semibold text-stone-700 block mb-1">Campaign Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={formName}
+                    onChange={e => setFormName(e.target.value)}
+                    placeholder="e.g. Weekend Delight 20% Off"
+                    className="w-full px-3 py-2 border border-stone-200 rounded-xl focus:outline-none focus:border-[#79415A]"
+                  />
+                </div>
+
+                <div>
+                  <label className="font-semibold text-stone-700 block mb-1">Campaign Type</label>
+                  <select
+                    value={formType}
+                    onChange={e => setFormType(e.target.value as CampaignType)}
+                    className="w-full px-3 py-2 border border-stone-200 rounded-xl bg-white focus:outline-none focus:border-[#79415A]"
+                  >
+                    <option value="Promotional">Promotional</option>
+                    <option value="Seasonal">Seasonal</option>
+                    <option value="Win-Back">Win-Back</option>
+                    <option value="Birthday">Birthday</option>
+                    <option value="Loyalty">Loyalty</option>
+                    <option value="Announcement">Announcement</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Description */}
+              <div>
+                <label className="font-semibold text-stone-700 block mb-1">Description</label>
+                <input
+                  type="text"
+                  value={formDesc}
+                  onChange={e => setFormDesc(e.target.value)}
+                  placeholder="Targeting patrons who haven't visited in 30 days"
+                  className="w-full px-3 py-2 border border-stone-200 rounded-xl focus:outline-none focus:border-[#79415A]"
+                />
+              </div>
+
+              {/* Row 2: Channel & Target Segment */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-stone-700 block mb-1">Delivery Channel *</label>
+                  <select
+                    value={formChannel}
+                    onChange={e => setFormChannel(e.target.value as CampaignChannel)}
+                    className="w-full px-3 py-2 border border-stone-200 rounded-xl bg-white focus:outline-none focus:border-[#79415A]"
+                  >
+                    <option value="Email">Email</option>
+                    <option value="SMS">SMS</option>
+                    <option value="WhatsApp">WhatsApp</option>
+                    <option value="Multi-Channel">Multi-Channel</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="font-semibold text-stone-700 block mb-1">Target Customer Segment *</label>
+                  <select
+                    value={formSegment}
+                    onChange={e => {
+                      setFormSegment(e.target.value);
+                      const nameMap: Record<string, string> = {
+                        all: 'All Patrons',
+                        vip: 'VIP & High Spenders',
+                        new: 'First-Time Diners',
+                        at_risk: 'At-Risk / Inactive 60+ Days',
+                        milestone: 'Birthdays This Month'
+                      };
+                      setFormSegmentName(nameMap[e.target.value] || 'Custom Segment');
+                    }}
+                    className="w-full px-3 py-2 border border-stone-200 rounded-xl bg-white focus:outline-none focus:border-[#79415A]"
+                  >
+                    <option value="all">All Patrons</option>
+                    <option value="vip">VIP & High Spenders</option>
+                    <option value="new">First-Time Diners</option>
+                    <option value="at_risk">At-Risk / Inactive 60+ Days</option>
+                    <option value="milestone">Birthdays This Month</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Row 3: Attached Coupon & Budget */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-stone-700 block mb-1">
+                    Attach Coupon / Discount Code (Optional)
+                  </label>
+                  <select
+                    value={formCouponId}
+                    onChange={e => setFormCouponId(e.target.value)}
+                    className="w-full px-3 py-2 border border-stone-200 rounded-xl bg-white focus:outline-none focus:border-[#79415A]"
+                  >
+                    <option value="">No Coupon Attached</option>
+                    {coupons.map(cp => (
+                      <option key={cp.id} value={cp.id}>
+                        {cp.code} — {cp.title} ({cp.discountType === 'Percentage' ? `${cp.discountValue}%` : `₹${cp.discountValue}`})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="font-semibold text-stone-700 block mb-1">Budget Allocation (₹)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={formBudget}
+                    onChange={e => setFormBudget(Number(e.target.value))}
+                    className="w-full px-3 py-2 border border-stone-200 rounded-xl focus:outline-none focus:border-[#79415A]"
+                  />
+                </div>
+              </div>
+
+              {/* Row 4: Dates & Scheduling */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div>
+                  <label className="font-semibold text-stone-700 block mb-1">Start Date</label>
+                  <input
+                    type="date"
+                    required
+                    value={formStartDate}
+                    onChange={e => setFormStartDate(e.target.value)}
+                    className="w-full px-3 py-2 border border-stone-200 rounded-xl focus:outline-none focus:border-[#79415A]"
+                  />
+                </div>
+
+                <div>
+                  <label className="font-semibold text-stone-700 block mb-1">End Date</label>
+                  <input
+                    type="date"
+                    required
+                    value={formEndDate}
+                    onChange={e => setFormEndDate(e.target.value)}
+                    className="w-full px-3 py-2 border border-stone-200 rounded-xl focus:outline-none focus:border-[#79415A]"
+                  />
+                </div>
+
+                <div className="flex flex-col justify-end">
+                  <div className="flex items-center gap-2 mb-2">
+                    <input
+                      type="checkbox"
+                      id="isSched"
+                      checked={formIsScheduled}
+                      onChange={e => setFormIsScheduled(e.target.checked)}
+                      className="w-4 h-4 text-[#79415A] rounded border-stone-300 focus:ring-[#79415A]"
+                    />
+                    <label htmlFor="isSched" className="text-stone-700 font-semibold">
+                      Schedule For Specific Time
+                    </label>
+                  </div>
+                  {formIsScheduled && (
+                    <input
+                      type="time"
+                      value={formScheduledTime}
+                      onChange={e => setFormScheduledTime(e.target.value)}
+                      className="w-full px-3 py-1.5 border border-stone-200 rounded-xl focus:outline-none focus:border-[#79415A]"
+                    />
+                  )}
+                </div>
+              </div>
+
+              {/* Email Subject (if email or multichannel) */}
+              {(formChannel === 'Email' || formChannel === 'Multi-Channel') && (
+                <div>
+                  <label className="font-semibold text-stone-700 block mb-1">Email Subject Line</label>
+                  <input
+                    type="text"
+                    value={formSubject}
+                    onChange={e => setFormSubject(e.target.value)}
+                    placeholder="e.g. You have a special gift waiting at {restaurant_name}"
+                    className="w-full px-3 py-2 border border-stone-200 rounded-xl focus:outline-none focus:border-[#79415A]"
+                  />
+                </div>
+              )}
+
+              {/* Message Copy with Variable Tags */}
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="font-semibold text-stone-700">Message Copy (Template)</label>
+                  <div className="flex items-center gap-1.5 text-[10px] text-stone-500">
+                    <span>Tags:</span>
+                    <button
+                      type="button"
+                      onClick={() => setFormBody(b => b + ' {customer_name}')}
+                      className="px-1.5 py-0.5 bg-stone-100 hover:bg-stone-200 rounded text-stone-700 font-mono"
+                    >
+                      {'{customer_name}'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFormBody(b => b + ' {coupon_code}')}
+                      className="px-1.5 py-0.5 bg-stone-100 hover:bg-stone-200 rounded text-stone-700 font-mono"
+                    >
+                      {'{coupon_code}'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFormBody(b => b + ' {restaurant_name}')}
+                      className="px-1.5 py-0.5 bg-stone-100 hover:bg-stone-200 rounded text-stone-700 font-mono"
+                    >
+                      {'{restaurant_name}'}
+                    </button>
+                  </div>
+                </div>
+                <textarea
+                  rows={3}
+                  required
+                  value={formBody}
+                  onChange={e => setFormBody(e.target.value)}
+                  className="w-full px-3 py-2 border border-stone-200 rounded-xl focus:outline-none focus:border-[#79415A]"
+                />
+              </div>
+
+              {/* Live Preview Panel (FR-MKT-006) */}
+              <div className="p-3.5 rounded-xl bg-stone-50 border border-stone-200">
+                <div className="text-[10px] uppercase font-bold text-stone-400 mb-1.5 flex items-center gap-1.5">
+                  <Eye className="w-3.5 h-3.5" /> Live Rendered Message Preview
+                </div>
+                <div className="text-xs text-stone-800 bg-white p-3 rounded-lg border border-stone-100 shadow-sm leading-relaxed">
+                  {renderCampaignMessage(
+                    formBody || 'No message composed yet.',
+                    { fullName: 'Ananya Sharma', mobile: '+91 98765 43210' } as any,
+                    coupons.find(cp => cp.id === formCouponId)?.code || 'FEAST20'
+                  )}
+                </div>
+              </div>
+
+              {/* Actions */}
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-stone-100">
+                <button
+                  type="button"
+                  onClick={() => setIsModalOpen(false)}
+                  className="px-4 py-2 border border-stone-200 rounded-xl text-stone-600 hover:bg-stone-50 font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-[#79415A] text-white rounded-xl hover:bg-[#633348] font-semibold shadow-md shadow-[#79415A]/25"
+                >
+                  {editingCampaign ? 'Update Campaign' : 'Save Campaign'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* DISPATCH CONFIRMATION & CONSENT MODAL (FR-MKT-007, 008, 009, 016) */}
+      {isDispatchModalOpen && dispatchTargetCampaign && (
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fadeIn">
+          <div className="bg-white w-full max-w-md rounded-[24px] border border-stone-200 shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#79415A]/10 text-[#79415A] flex items-center justify-center">
+                  <Send className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold font-serif text-[#1F313D]">
+                    Confirm Broadcast Dispatch
+                  </h3>
+                  <p className="text-xs text-stone-500">
+                    Consent-checked carrier transmission engine.
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsDispatchModalOpen(false)}
+                className="p-1 text-stone-400 hover:text-stone-700"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div className="p-3 bg-stone-50 rounded-xl border border-stone-200 space-y-1.5">
+                <div className="font-semibold text-stone-900">{dispatchTargetCampaign.name}</div>
+                <div className="text-stone-500">Channel: <strong className="text-stone-700">{dispatchTargetCampaign.channel}</strong></div>
+                <div className="text-stone-500">Audience: <strong className="text-stone-700">{dispatchTargetCampaign.targetSegmentName}</strong></div>
+              </div>
+
+              {/* Consent Gate Summary (FR-MKT-016) */}
+              <div className="p-3.5 bg-emerald-50 rounded-xl border border-emerald-200 text-emerald-900 space-y-1">
+                <div className="flex items-center gap-2 font-bold text-sm">
+                  <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                  Consent Compliance Verified
+                </div>
+                <p className="text-[11px] leading-relaxed">
+                  <strong>{dispatchConsentSummary?.eligible || 0}</strong> patrons have granted active marketing opt-in and will receive this message.
+                </p>
+                {dispatchConsentSummary && dispatchConsentSummary.skipped > 0 && (
+                  <p className="text-[10px] text-amber-700 pt-1 border-t border-emerald-200/60">
+                    Note: <strong>{dispatchConsentSummary.skipped}</strong> patrons were excluded per privacy compliance / opt-out preferences.
+                  </p>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsDispatchModalOpen(false)}
+                  disabled={isDispatching}
+                  className="px-4 py-2 border border-stone-200 rounded-xl text-stone-600 hover:bg-stone-50 font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExecuteDispatch}
+                  disabled={isDispatching}
+                  className="px-5 py-2 bg-[#79415A] text-white rounded-xl hover:bg-[#633348] font-semibold shadow-md shadow-[#79415A]/25 flex items-center gap-2 disabled:opacity-50"
+                >
+                  {isDispatching ? (
+                    <>
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      Dispatching...
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-3.5 h-3.5" />
+                      Send Broadcast Now
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* CAMPAIGN DETAIL DRAWER */}
+      {selectedCampaign && (
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fadeIn">
+          <div className="bg-white w-full max-w-lg rounded-[24px] border border-stone-200 shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+              <h3 className="text-base font-bold font-serif text-[#1F313D]">
+                Campaign Performance Deep Dive
+              </h3>
+              <button
+                onClick={() => setSelectedCampaign(null)}
+                className="p-1 text-stone-400 hover:text-stone-700"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <div className="text-sm font-bold text-stone-900">{selectedCampaign.name}</div>
+                <div className="text-stone-500">{selectedCampaign.description}</div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 pt-2">
+                <div className="p-3 bg-stone-50 rounded-xl">
+                  <div className="text-stone-400 text-[10px] uppercase font-bold">Channel & Type</div>
+                  <div className="font-semibold text-stone-800 mt-0.5">{selectedCampaign.channel} • {selectedCampaign.type}</div>
+                </div>
+                <div className="p-3 bg-stone-50 rounded-xl">
+                  <div className="text-stone-400 text-[10px] uppercase font-bold">Audience Segment</div>
+                  <div className="font-semibold text-stone-800 mt-0.5">{selectedCampaign.targetSegmentName}</div>
+                </div>
+                <div className="p-3 bg-stone-50 rounded-xl">
+                  <div className="text-stone-400 text-[10px] uppercase font-bold">Messages Delivered</div>
+                  <div className="font-semibold text-emerald-700 mt-0.5">{selectedCampaign.deliveredCount}</div>
+                </div>
+                <div className="p-3 bg-stone-50 rounded-xl">
+                  <div className="text-stone-400 text-[10px] uppercase font-bold">Attributed Revenue</div>
+                  <div className="font-semibold text-[#79415A] mt-0.5">₹{selectedCampaign.revenueGenerated.toLocaleString()}</div>
+                </div>
+              </div>
+
+              <div className="p-3 bg-stone-50 rounded-xl border border-stone-200">
+                <div className="text-[10px] font-bold text-stone-400 uppercase mb-1">Message Template</div>
+                <div className="text-stone-800 italic">"{selectedCampaign.messageTemplate.body}"</div>
+              </div>
             </div>
           </div>
         </div>

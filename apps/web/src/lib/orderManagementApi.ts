@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import { CustomerProfile, loadCustomersFromStorage } from './customerManagementApi';
 import { loadTables, updateTableStatus, releaseTable } from './tableManagementApi';
+import { validateCoupon } from './couponsDiscountApi';
 
 // ─── TYPES ───────────────────────────────────────────────────────────────────
 export type OrderType = 'Dine-in' | 'Takeaway' | 'Delivery';
@@ -443,6 +444,20 @@ export function applyDiscount(orderId: string, discountType: 'Percentage' | 'Fix
   if (idx === -1) throw new Error('Order not found');
 
   const order = orders[idx];
+
+  // FR-COU-012: Validate coupon before applying
+  if (couponCode) {
+    const validation = validateCoupon({
+      couponCode,
+      customerId: order.customerId,
+      orderSubtotal: order.subtotal,
+      branchName: order.branchName,
+      customerOrderCount: 1
+    });
+    if (!validation.isValid) {
+      throw new Error(validation.message || 'Invalid coupon code');
+    }
+  }
   const pricing = calcOrderPricing(order.items, discountType, discountValue, order.taxRate, order.deliveryFee);
   const now = new Date().toISOString();
   const updated: OrderRecord = {
